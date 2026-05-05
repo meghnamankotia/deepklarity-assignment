@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recipe Extractor & Meal Planner</title>
+
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+
+        .tab {
+            overflow: hidden;
+            border: 1px solid #ccc;
+            background-color: #f1f1f1;
+        }
+
+        .tab button {
+            background-color: inherit;
+            float: left;
+            border: none;
+            outline: none;
+            cursor: pointer;
+            padding: 14px 16px;
+            transition: 0.3s;
+        }
+
+        .tab button:hover { background-color: #ddd; }
+        .tab button.active { background-color: #ccc; }
+
+        .tabcontent {
+            display: none;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-top: none;
+        }
+
+        input[type="url"] {
+            width: 320px;
+            padding: 8px;
+        }
+
+        button {
+            padding: 8px 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        button:hover { background-color: #45a049; }
+
+        .recipe-card {
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            padding: 14px;
+            margin: 12px 0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+            background: #fff;
+        }
+
+        .recipe-card h3 {
+            margin: 0 0 6px 0;
+        }
+
+        details {
+            margin-top: 8px;
+        }
+
+        a {
+            color: #2a7ae2;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>Recipe Extractor & Meal Planner</h1>
+
+<div class="tab">
+    <button class="tablinks" onclick="openTab(event, 'Extract')">Extract Recipe</button>
+    <button class="tablinks" onclick="openTab(event, 'Recipes')">View Recipes</button>
+</div>
+
+<!-- ================= EXTRACT TAB (UNCHANGED) ================= -->
+<div id="Extract" class="tabcontent">
+    <h3>Extract Recipe</h3>
+
+    <form id="extractForm">
+        <label for="url">Recipe URL:</label>
+        <input type="url" id="url" name="url" required placeholder="https://example.com/recipe">
+        <button type="submit">Extract</button>
+    </form>
+
+    <div id="extractResult"></div>
+</div>
+
+<!-- ================= RECIPES TAB ================= -->
+<div id="Recipes" class="tabcontent">
+    <h3>All Recipes</h3>
+    <button onclick="loadRecipes()">Load Recipes</button>
+    <div id="recipesResult"></div>
+</div>
+
+<script>
+function openTab(evt, tabName) {
+    let i, tabcontent, tablinks;
+
+    tabcontent = document.getElementsByClassName("tabcontent");
+    for (i = 0; i < tabcontent.length; i++) {
+        tabcontent[i].style.display = "none";
+    }
+
+    tablinks = document.getElementsByClassName("tablinks");
+    for (i = 0; i < tablinks.length; i++) {
+        tablinks[i].className = tablinks[i].className.replace(" active", "");
+    }
+
+    document.getElementById(tabName).style.display = "block";
+    evt.currentTarget.className += " active";
+}
+
+// default tab
+document.getElementsByClassName("tablinks")[0].click();
+
+
+// ================= EXTRACT (UNCHANGED) =================
+document.getElementById('extractForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const url = document.getElementById('url').value;
+    const resultDiv = document.getElementById('extractResult');
+
+    resultDiv.innerHTML = 'Extracting...';
+
+    try {
+        const response = await fetch('http://localhost:8000/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: url })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+            resultDiv.innerHTML =
+                "<h4>Recipe Extracted:</h4><pre>" +
+                JSON.stringify(data.recipe, null, 2) +
+                "</pre>";
+        } else {
+            resultDiv.innerHTML = "<p>Error: " + data.detail + "</p>";
+        }
+
+    } catch (error) {
+        resultDiv.innerHTML = "<p>Error: " + error.message + "</p>";
+    }
+});
+
+
+// ================= LOAD RECIPES AS CARDS =================
+async function loadRecipes() {
+    const resultDiv = document.getElementById('recipesResult');
+    resultDiv.innerHTML = "Loading...";
+
+    try {
+        const response = await fetch('http://localhost:8000/recipes');
+        const data = await response.json();
+
+        const recipes = data.recipes || [];
+
+        if (!recipes.length) {
+            resultDiv.innerHTML = "<p>No recipes found.</p>";
+            return;
+        }
+
+        resultDiv.innerHTML = recipes.map(recipe => `
+            <div class="recipe-card">
+
+                <h3>${recipe.title || "Untitled Recipe"}</h3>
+
+                <p>
+                    <b>URL:</b>
+                    <a href="${recipe.url}" target="_blank">
+                        ${recipe.url}
+                    </a>
+                </p>
+
+                <p><b>Servings:</b> ${recipe.servings || "N/A"}</p>
+                <p><b>Difficulty:</b> ${recipe.difficulty || "N/A"}</p>
+
+                <p><b>Calories:</b>
+                    ${recipe.nutrition_estimate?.calories || "N/A"}
+                </p>
+
+                <details>
+                    <summary><b>Ingredients</b></summary>
+                    <ul>
+                        ${(recipe.ingredients || []).map(i => `
+                            <li>
+                                ${typeof i === "string"
+                                    ? i
+                                    : `${i.quantity || ""} ${i.unit || ""} ${i.item || ""}`
+                                }
+                            </li>
+                        `).join("")}
+                    </ul>
+                </details>
+
+                <details>
+                    <summary><b>Instructions</b></summary>
+                    <ol>
+                        ${(recipe.instructions || []).map(step => `
+                            <li>${step}</li>
+                        `).join("")}
+                    </ol>
+                </details>
+
+            </div>
+        `).join("");
+
+    } catch (error) {
+        resultDiv.innerHTML = "<p>Error: " + error.message + "</p>";
+    }
+}
+</script>
+
+</body>
+</html>
